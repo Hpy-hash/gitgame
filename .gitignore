@@ -1,0 +1,13 @@
+# Godot 4
+.godot/
+*.translation
+
+# 导出产物
+*.pck
+*.zip
+*.apk
+*.aab
+
+# 编辑器和系统文件
+.DS_Store
+Thumbs.db
