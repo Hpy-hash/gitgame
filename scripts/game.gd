@@ -5,7 +5,7 @@ var camera: Camera3D
 var drone: Node3D
 var hud: Label
 var message: Label
-var mobile_move := Vector2.ZERO
+var mobile_directions := {"forward": false, "back": false, "left": false, "right": false}
 var mobile_sprint := false
 var interact_requested := false
 var battery_count := 0
@@ -43,7 +43,6 @@ func _build_world() -> void:
 
 	_box("控制台", Vector3(1.6, 1.2, 0.8), Vector3(0, 0.6, -11), glow_mat)
 	_box("出口舱门", Vector3(2.4, 2.8, 0.25), Vector3(0, 1.4, -17), hazard_mat)
-
 	_add_battery(Vector3(-2.2, 0.45, 5))
 	_add_battery(Vector3(2.1, 0.45, -4))
 
@@ -108,24 +107,33 @@ func _build_ui() -> void:
 	message.add_theme_color_override("font_color", Color(0.5, 0.9, 1.0))
 	layer.add_child(message)
 
-	_add_touch_button(layer, "↑", Vector2(100, -205), 66, func(): mobile_move.y = -1.0, func(): mobile_move.y = 0.0)
-	_add_touch_button(layer, "←", Vector2(28, -135), 66, func(): mobile_move.x = -1.0, func(): mobile_move.x = 0.0)
-	_add_touch_button(layer, "↓", Vector2(100, -135), 66, func(): mobile_move.y = 1.0, func(): mobile_move.y = 0.0)
-	_add_touch_button(layer, "→", Vector2(172, -135), 66, func(): mobile_move.x = 1.0, func(): mobile_move.x = 0.0)
-	_add_touch_button(layer, "冲刺", Vector2(-205, -135), 96, func(): mobile_sprint = true, func(): mobile_sprint = false)
-	_add_touch_button(layer, "交互", Vector2(-105, -135), 96, func(): interact_requested = true, func(): pass)
+	_add_touch_button(layer, "↑", "forward", Vector2(100, -205), false)
+	_add_touch_button(layer, "←", "left", Vector2(28, -135), false)
+	_add_touch_button(layer, "↓", "back", Vector2(100, -135), false)
+	_add_touch_button(layer, "→", "right", Vector2(172, -135), false)
+	_add_touch_button(layer, "冲刺", "sprint", Vector2(-205, -135), true)
+	_add_touch_button(layer, "交互", "interact", Vector2(-105, -135), true)
 
-func _add_touch_button(layer: CanvasLayer, text_value: String, position: Vector2, width: float, pressed_action: Callable, released_action: Callable) -> void:
+func _add_touch_button(layer: CanvasLayer, text_value: String, action: String, offset: Vector2, anchor_right: bool) -> void:
 	var button := Button.new()
 	button.text = text_value
-	button.size = Vector2(width, 60)
+	button.size = Vector2(76, 64) if action in ["sprint", "interact"] else Vector2(66, 60)
 	button.focus_mode = Control.FOCUS_NONE
-	button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	button.position = position
+	button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if anchor_right else Control.PRESET_BOTTOM_LEFT)
+	button.position = offset
 	button.add_theme_font_size_override("font_size", 20)
-	button.button_down.connect(pressed_action)
-	button.button_up.connect(released_action)
+	if action == "interact":
+		button.pressed.connect(_request_interaction)
+	elif action == "sprint":
+		button.button_down.connect(func(): mobile_sprint = true)
+		button.button_up.connect(func(): mobile_sprint = false)
+	else:
+		button.button_down.connect(func(): mobile_directions[action] = true)
+		button.button_up.connect(func(): mobile_directions[action] = false)
 	layer.add_child(button)
+
+func _request_interaction() -> void:
+	interact_requested = true
 
 func _process(delta: float) -> void:
 	if game_over:
@@ -135,24 +143,27 @@ func _process(delta: float) -> void:
 	_move_drone(delta)
 	_check_interaction()
 
-	if player.global_position.distance_to(drone.global_position) < 1.1:
+	if _horizontal_distance(player.global_position, drone.global_position) < 0.9:
 		game_over = true
 		message.text = "被安保无人机捕获。"
 		_show_restart_button()
 	_update_hud()
 
 func _move_player(delta: float) -> void:
-	var direction := Vector3.ZERO
-	var move := mobile_move
-	if Input.is_action_pressed("move_forward"): move.y -= 1.0
-	if Input.is_action_pressed("move_back"): move.y += 1.0
-	if Input.is_action_pressed("move_left"): move.x -= 1.0
-	if Input.is_action_pressed("move_right"): move.x += 1.0
+	var move := Vector2.ZERO
+	move.y -= 1.0 if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) else 0.0
+	move.y += 1.0 if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) else 0.0
+	move.x -= 1.0 if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) else 0.0
+	move.x += 1.0 if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) else 0.0
+	if mobile_directions["forward"]: move.y -= 1.0
+	if mobile_directions["back"]: move.y += 1.0
+	if mobile_directions["left"]: move.x -= 1.0
+	if mobile_directions["right"]: move.x += 1.0
 
-	direction = -player.global_transform.basis.z * move.y + player.global_transform.basis.x * move.x
-	if direction.length() > 0.01:
-		direction = direction.normalized()
-		var sprinting := Input.is_action_pressed("sprint") or mobile_sprint
+	if move.length() > 0.01:
+		move = move.normalized()
+		var direction := player.global_transform.basis.x * move.x + player.global_transform.basis.z * move.y
+		var sprinting := Input.is_key_pressed(KEY_SHIFT) or mobile_sprint
 		var speed := SPRINT_SPEED if sprinting else WALK_SPEED
 		player.global_position += direction * speed * delta
 
@@ -161,24 +172,23 @@ func _move_player(delta: float) -> void:
 
 func _move_drone(delta: float) -> void:
 	var direction := player.global_position - drone.global_position
-	direction.y = 0
+	direction.y = 0.0
 	if direction.length() > 0.1:
 		drone.global_position += direction.normalized() * (1.1 + elapsed * 0.025) * delta
 
 func _check_interaction() -> void:
-	if Input.is_action_just_pressed("interact"):
+	if Input.is_key_pressed(KEY_E):
 		interact_requested = true
 	if not interact_requested:
 		return
 	interact_requested = false
 
-	for child in get_children():
-		if child.name == "Battery" and is_instance_valid(child):
-			if player.global_position.distance_to(child.global_position) < 2.0:
-				child.queue_free()
-				battery_count += 1
-				message.text = "电池已收集：%d / 2" % battery_count
-				return
+	for battery in get_tree().get_nodes_in_group("batteries"):
+		if is_instance_valid(battery) and player.global_position.distance_to(battery.global_position) < 2.0:
+			battery.queue_free()
+			battery_count += 1
+			message.text = "电池已收集：%d / 2" % battery_count
+			return
 
 	if player.global_position.distance_to(Vector3(0, 0, -11)) < 2.5:
 		if battery_count >= 2:
@@ -199,6 +209,7 @@ func _check_interaction() -> void:
 func _add_battery(pos: Vector3) -> void:
 	var item := MeshInstance3D.new()
 	item.name = "Battery"
+	item.add_to_group("batteries")
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.28
 	mesh.height = 0.56
@@ -218,14 +229,17 @@ func _update_hud() -> void:
 		hud.text = "零号甲板     电池：%d / 2     无人机：追踪中" % battery_count
 
 func _show_restart_button() -> void:
+	if get_tree().root.find_child("RestartButton", true, false):
+		return
 	var button := Button.new()
+	button.name = "RestartButton"
 	button.text = "重新开始"
 	button.size = Vector2(180, 60)
 	button.position = Vector2(24, 180)
 	button.pressed.connect(func(): get_tree().reload_current_scene())
-	get_child(0).add_child(button)
+	get_tree().root.add_child(button)
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		yaw -= event.relative.x * 0.003
 		pitch = clampf(pitch - event.relative.y * 0.003, -1.0, 1.0)
@@ -236,6 +250,9 @@ func _input(event: InputEvent) -> void:
 		pitch = clampf(pitch - event.relative.y * 0.003, -1.0, 1.0)
 		player.rotation.y = yaw
 		camera.rotation.x = pitch
+
+func _horizontal_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
 
 func _box(box_name: String, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 	var item := MeshInstance3D.new()

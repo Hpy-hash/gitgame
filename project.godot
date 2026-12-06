@@ -9,14 +9,6 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 
-[input]
-move_forward={"deadzone":0.5,"events":[{"physical_keycode":87,"type":"key"},{"physical_keycode":4194320,"type":"key"}]}
-move_back={"deadzone":0.5,"events":[{"physical_keycode":83,"type":"key"},{"physical_keycode":4194322,"type":"key"}]}
-move_left={"deadzone":0.5,"events":[{"physical_keycode":65,"type":"key"},{"physical_keycode":4194311,"type":"key"}]}
-move_right={"deadzone":0.5,"events":[{"physical_keycode":68,"type":"key"},{"physical_keycode":4194321,"type":"key"}]}
-sprint={"deadzone":0.5,"events":[{"physical_keycode":4194325,"type":"key"}]}
-interact={"deadzone":0.5,"events":[{"physical_keycode":69,"type":"key"}]}
-
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
